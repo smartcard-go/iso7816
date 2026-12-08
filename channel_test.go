@@ -153,6 +153,45 @@ func TestACancelledContextSendsNothing(t *testing.T) {
 	}
 }
 
+// keeper is a transport that keeps every command it is sent, and fails if told
+// to.
+type keeper struct {
+	sent [][]byte
+	fail error
+}
+
+func (k *keeper) Transmit(_ context.Context, command []byte) ([]byte, error) {
+	k.sent = append(k.sent, command)
+	if k.fail != nil {
+		return nil, k.fail
+	}
+	return []byte{0x90, 0x00}, nil
+}
+
+func TestACommandsEncodingIsClearedOnceAnswered(t *testing.T) {
+	k := &keeper{}
+	pin := []byte("12345678")
+	if _, err := iso7816.NewChannel(k).Send(t.Context(), iso7816.Command{INS: 0x20, P2: 0x80, Data: pin}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(k.sent[0], make([]byte, len(k.sent[0]))) {
+		t.Errorf("the encoded command was left as % X", k.sent[0])
+	}
+	if string(pin) != "12345678" {
+		t.Error("the caller's data was cleared too")
+	}
+}
+
+func TestACommandStillInFlightIsNotCleared(t *testing.T) {
+	k := &keeper{fail: errUnplugged}
+	if _, err := iso7816.NewChannel(k).Send(t.Context(), iso7816.Command{INS: 0x20, P2: 0x80, Data: []byte("12345678")}); err == nil {
+		t.Fatal("a failed transmit was not an error")
+	}
+	if bytes.Equal(k.sent[0], make([]byte, len(k.sent[0]))) {
+		t.Error("a command the transport may still be sending was cleared")
+	}
+}
+
 func TestDoParsesTheAnswer(t *testing.T) {
 	ch := iso7816.NewChannel(card(t, iso7816test.Exchange{Command: "00 A4 04 00 05 A0 00 00 03 08 00", Response: "4F 03 01 02 03 90 00"}))
 	n, err := ch.Do(t.Context(), selectPIV, func(data []byte) (int, error) { return len(data), nil })

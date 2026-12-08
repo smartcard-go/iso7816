@@ -19,7 +19,10 @@ const chaining = 0x10
 // card that always does cannot keep a caller forever.
 const maxGetResponses = 256
 
-// Channel sends commands to a card and puts their answers together.
+// Channel sends commands to a card and puts their answers together. It clears
+// each command's encoding once the card has answered it, so that a secret in
+// its data, such as a PIN, is not left in memory the Channel owns; the
+// Command's own Data is the caller's to clear.
 type Channel struct {
 	t        Transmitter
 	extended bool
@@ -116,8 +119,11 @@ func (c *Channel) transmit(ctx context.Context, cmd Command) (Response, error) {
 	}
 	answer, err := c.t.Transmit(ctx, b)
 	if err != nil {
+		// A transport that stopped waiting may still be sending b, so it is
+		// left as it is: clearing it could send a different command.
 		return Response{}, fmt.Errorf("iso7816: INS %02X: %w", cmd.INS, err)
 	}
+	clear(b) // it may hold a secret, such as a PIN
 	return ParseResponse(answer)
 }
 
