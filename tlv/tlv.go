@@ -3,6 +3,8 @@
 //
 // Reading walks a buffer with iterators and copies nothing: a [TLV]'s Value
 // aliases the buffer it came from. Writing appends to a buffer the caller owns.
+// [Marshal] and [Unmarshal] map a struct, a field to a data object, to the
+// encoding, as encoding/asn1 does for DER.
 package tlv
 
 import (

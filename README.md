@@ -86,6 +86,30 @@ b := tlv.AppendConstructed(nil, 0x7F49, func(b []byte) []byte {
 
 Reading copies nothing: a value aliases the buffer it came from.
 
+### Structs as TLV
+
+`Marshal` and `Unmarshal` map a struct to data objects, as `encoding/asn1` does
+for DER, with each field's tag in hex as the standards print it:
+
+```go
+type template struct {
+	Challenge []byte `tlv:"81,optional"`
+	Response  []byte `tlv:"82,optional"` // a non-nil empty slice is "82 00"
+}
+type authentication struct {
+	Template template `tlv:"7C"` // a struct is a constructed object
+}
+
+b, err := tlv.Marshal(authentication{Template: template{Challenge: digest, Response: []byte{}}})
+
+var a authentication
+err = tlv.Unmarshal(resp.Data, &a) // a missing object that is not optional is tlv.ErrMissing
+```
+
+Fields may also be strings, `[N]byte` of a fixed size, unsigned integers
+(big-endian, in their size), pointers to structs, and slices of any of these
+for an object that repeats. Objects no field names are passed over.
+
 ### Test without a card
 
 Record a session against a real card once, then replay it:
