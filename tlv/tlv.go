@@ -151,6 +151,9 @@ func readTag(b []byte) (Tag, int, error) {
 		if i == 4 {
 			return 0, 0, fmt.Errorf("%w: a tag longer than four bytes", ErrMalformed)
 		}
+		if i == 1 && b[i]&0x7F == 0 {
+			return 0, 0, fmt.Errorf("%w: non-canonical multi-byte tag", ErrMalformed)
+		}
 		tag = tag<<8 | Tag(b[i])
 		if b[i]&0x80 == 0 {
 			return tag, i + 1, nil

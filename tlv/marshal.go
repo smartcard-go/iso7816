@@ -244,7 +244,16 @@ func appendObject(b []byte, tag Tag, v reflect.Value) ([]byte, error) {
 	}
 }
 
+const maxUnmarshalDepth = 32
+
 func unmarshalStruct(b []byte, v reflect.Value) error {
+	return unmarshalStructDepth(b, v, 0)
+}
+
+func unmarshalStructDepth(b []byte, v reflect.Value, depth int) error {
+	if depth > maxUnmarshalDepth {
+		return fmt.Errorf("%w: nesting exceeds %d levels", ErrMalformed, maxUnmarshalDepth)
+	}
 	fs, err := fields(v.Type())
 	if err != nil {
 		return err
@@ -268,12 +277,12 @@ func unmarshalStruct(b []byte, v reflect.Value) error {
 				fv.SetLen(0)
 			}
 			elem := reflect.New(fv.Type().Elem()).Elem()
-			if err := setObject(elem, t.Value); err != nil {
+			if err := setObject(elem, t.Value, depth+1); err != nil {
 				return fmt.Errorf("tlv: %s (%v): %w", f.name, t.Tag, err)
 			}
 			fv.Set(reflect.Append(fv, elem))
 		} else if !seen[t.Tag] {
-			if err := setObject(fv, t.Value); err != nil {
+			if err := setObject(fv, t.Value, depth+1); err != nil {
 				return fmt.Errorf("tlv: %s (%v): %w", f.name, t.Tag, err)
 			}
 		}
@@ -287,16 +296,16 @@ func unmarshalStruct(b []byte, v reflect.Value) error {
 	return nil
 }
 
-func setObject(v reflect.Value, value []byte) error {
+func setObject(v reflect.Value, value []byte, depth int) error {
 	switch v.Kind() {
 	case reflect.Pointer:
 		p := reflect.New(v.Type().Elem())
-		if err := unmarshalStruct(value, p.Elem()); err != nil {
+		if err := unmarshalStructDepth(value, p.Elem(), depth); err != nil {
 			return err
 		}
 		v.Set(p)
 	case reflect.Struct:
-		return unmarshalStruct(value, v)
+		return unmarshalStructDepth(value, v, depth)
 	case reflect.Slice:
 		v.SetBytes(value)
 	case reflect.String:
