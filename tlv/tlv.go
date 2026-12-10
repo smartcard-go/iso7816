@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"math"
 )
 
 // Tag is a tag as it is encoded, one to four bytes read big-endian: 0x4F, or
@@ -180,7 +181,7 @@ func readLength(b []byte) (length, n int, err error) {
 	for _, x := range b[1 : 1+n] {
 		long = long<<8 | uint64(x)
 	}
-	if long > uint64(int(^uint(0)>>1)) {
+	if long > math.MaxInt {
 		return 0, 0, fmt.Errorf("a length of %d", long)
 	}
 	return int(long), 1 + n, nil

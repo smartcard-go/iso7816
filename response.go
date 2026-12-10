@@ -5,7 +5,11 @@ import (
 	"fmt"
 )
 
-var _ encoding.BinaryAppender = Response{}
+var (
+	_ encoding.BinaryAppender    = Response{}
+	_ encoding.BinaryMarshaler   = Response{}
+	_ encoding.BinaryUnmarshaler = (*Response)(nil)
+)
 
 // Response is a card's answer to a command: its data, and the status word that
 // ends it.
@@ -31,3 +35,14 @@ func (r Response) AppendBinary(b []byte) ([]byte, error) {
 
 // MarshalBinary is the answer's encoding.
 func (r Response) MarshalBinary() ([]byte, error) { return r.AppendBinary(nil) }
+
+// UnmarshalBinary reads the card's answer into r, copying Data from b.
+func (r *Response) UnmarshalBinary(b []byte) error {
+	parsed, err := ParseResponse(b)
+	if err != nil {
+		return err
+	}
+	r.Data = append([]byte(nil), parsed.Data...)
+	r.Status = parsed.Status
+	return nil
+}
