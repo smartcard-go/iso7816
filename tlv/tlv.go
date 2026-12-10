@@ -226,6 +226,8 @@ func appendLength(b []byte, length int) []byte {
 		return append(b, 0x82, byte(length>>8), byte(length))
 	case length <= 0xFFFFFF:
 		return append(b, 0x83, byte(length>>16), byte(length>>8), byte(length))
+	case uint64(length) <= 0xFFFFFFFF:
+		return append(b, 0x84, byte(length>>24), byte(length>>16), byte(length>>8), byte(length))
 	}
-	return append(b, 0x84, byte(length>>24), byte(length>>16), byte(length>>8), byte(length))
+	panic(fmt.Sprintf("tlv: length %d exceeds 4-byte BER-TLV limit", length))
 }
