@@ -202,7 +202,7 @@ func TestDoParsesTheAnswer(t *testing.T) {
 
 func TestAFailedDoIsTheZeroValue(t *testing.T) {
 	ch := iso7816.NewChannel(card(t, iso7816test.Exchange{Command: "00 A4 04 00 05 A0 00 00 03 08 00", Response: "6A 82"}))
-	n, err := ch.Do(t.Context(), selectPIV, func(data []byte) (int, error) { return 7, nil })
+	n, err := ch.Do(t.Context(), selectPIV, func(_ []byte) (int, error) { return 7, nil })
 	if !errors.Is(err, iso7816.ErrFileNotFound) || n != 0 {
 		t.Errorf("Do = %d, %v; want 0 and ErrFileNotFound", n, err)
 	}

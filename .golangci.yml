@@ -173,6 +173,14 @@ linters:
       - comments
       - std-error-handling
     rules:
+      # Status and StatusOK are ISO 7816-4 status word public API types.
+      - path: status\.go
+        linters: [ errname ]
+      # Encoding APDU lengths, status words, and BER-TLV tags/lengths takes
+      # low 8-bit octets by design.
+      - path: command\.go|status\.go|tlv/tlv\.go
+        linters: [ gosec ]
+        text: "G115"
       - path: _test\.go
         linters: [ gocognit, gosec, forcetypeassert, unparam, gocritic ]
 
