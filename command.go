@@ -79,7 +79,8 @@ func (c Command) AppendBinary(b []byte) ([]byte, error) {
 // MarshalBinary is the command's encoding.
 func (c Command) MarshalBinary() ([]byte, error) { return c.AppendBinary(nil) }
 
-var errMalformedCommand = errors.New("iso7816: malformed command")
+// ErrMalformedCommand is a command APDU that cannot be parsed under ISO/IEC 7816-4.
+var ErrMalformedCommand = errors.New("iso7816: malformed command")
 
 // UnmarshalBinary reads a command in any of its encodings. Data aliases b.
 func (c *Command) UnmarshalBinary(b []byte) error {
@@ -95,7 +96,7 @@ func (c *Command) UnmarshalBinary(b []byte) error {
 // as a card does. Data aliases b.
 func ParseCommand(b []byte) (Command, error) {
 	if len(b) < 4 {
-		return Command{}, fmt.Errorf("%w: %d bytes, shorter than a header", errMalformedCommand, len(b))
+		return Command{}, fmt.Errorf("%w: %d bytes, shorter than a header", ErrMalformedCommand, len(b))
 	}
 	c := Command{CLA: b[0], INS: b[1], P1: b[2], P2: b[3]}
 	body := b[4:]
@@ -113,7 +114,7 @@ func ParseCommand(b []byte) (Command, error) {
 		case 2 + nc:
 			c.Data, c.Ne = body[1:1+nc], shortLength(body[1+nc])
 		default:
-			return Command{}, fmt.Errorf("%w: Lc %d does not fit %d bytes", errMalformedCommand, nc, len(body))
+			return Command{}, fmt.Errorf("%w: Lc %d does not fit %d bytes", ErrMalformedCommand, nc, len(body))
 		}
 		return c, nil
 	case len(body) == 3: // a lone extended Le
@@ -123,17 +124,17 @@ func ParseCommand(b []byte) (Command, error) {
 		nc := int(body[1])<<8 | int(body[2])
 		switch {
 		case nc == 0:
-			return Command{}, fmt.Errorf("%w: an extended Lc of 0", errMalformedCommand)
+			return Command{}, fmt.Errorf("%w: an extended Lc of 0", ErrMalformedCommand)
 		case len(body) == 3+nc:
 			c.Data = body[3:]
 		case len(body) == 5+nc:
 			c.Data, c.Ne = body[3:3+nc], extendedLength(body[3+nc], body[4+nc])
 		default:
-			return Command{}, fmt.Errorf("%w: Lc %d does not fit %d bytes", errMalformedCommand, nc, len(body))
+			return Command{}, fmt.Errorf("%w: Lc %d does not fit %d bytes", ErrMalformedCommand, nc, len(body))
 		}
 		return c, nil
 	}
-	return Command{}, fmt.Errorf("%w: %d bytes after the header", errMalformedCommand, len(body))
+	return Command{}, fmt.Errorf("%w: %d bytes after the header", ErrMalformedCommand, len(body))
 }
 
 func shortLength(le byte) int {

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"math"
 )
 
 // Tag is a tag as it is encoded, one to four bytes read big-endian: 0x4F, or
@@ -150,6 +151,9 @@ func readTag(b []byte) (Tag, int, error) {
 		if i == 4 {
 			return 0, 0, fmt.Errorf("%w: a tag longer than four bytes", ErrMalformed)
 		}
+		if i == 1 && b[i]&0x7F == 0 {
+			return 0, 0, fmt.Errorf("%w: non-canonical multi-byte tag", ErrMalformed)
+		}
 		tag = tag<<8 | Tag(b[i])
 		if b[i]&0x80 == 0 {
 			return tag, i + 1, nil
@@ -180,7 +184,7 @@ func readLength(b []byte) (length, n int, err error) {
 	for _, x := range b[1 : 1+n] {
 		long = long<<8 | uint64(x)
 	}
-	if long > uint64(int(^uint(0)>>1)) {
+	if long > math.MaxInt {
 		return 0, 0, fmt.Errorf("a length of %d", long)
 	}
 	return int(long), 1 + n, nil
@@ -225,6 +229,8 @@ func appendLength(b []byte, length int) []byte {
 		return append(b, 0x82, byte(length>>8), byte(length))
 	case length <= 0xFFFFFF:
 		return append(b, 0x83, byte(length>>16), byte(length>>8), byte(length))
+	case uint64(length) <= 0xFFFFFFFF:
+		return append(b, 0x84, byte(length>>24), byte(length>>16), byte(length>>8), byte(length))
 	}
-	return append(b, 0x84, byte(length>>24), byte(length>>16), byte(length>>8), byte(length))
+	panic(fmt.Sprintf("tlv: length %d exceeds 4-byte BER-TLV limit", length))
 }

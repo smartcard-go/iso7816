@@ -99,6 +99,7 @@ func fields(t reflect.Type) ([]field, error) {
 
 func parseFields(t reflect.Type) ([]field, error) {
 	var fs []field
+	seen := make(map[Tag]string)
 	for i := range t.NumField() {
 		sf := t.Field(i)
 		if !sf.IsExported() {
@@ -113,10 +114,15 @@ func parseFields(t reflect.Type) ([]field, error) {
 		}
 		name, opts, _ := strings.Cut(spec, ",")
 		n, err := strconv.ParseUint(name, 16, 32)
-		if err != nil || n == 0 {
-			return nil, fmt.Errorf("tlv: %v.%s: %q is not a tag in hex", t, sf.Name, name)
+		if err != nil || !validTag(Tag(n)) {
+			return nil, fmt.Errorf("tlv: %v.%s: %q is not a valid BER-TLV tag in hex", t, sf.Name, name)
 		}
-		f := field{index: i, name: sf.Name, tag: Tag(n)}
+		tag := Tag(n)
+		if prev, dup := seen[tag]; dup {
+			return nil, fmt.Errorf("tlv: %v.%s duplicates tag %v of %s", t, sf.Name, tag, prev)
+		}
+		seen[tag] = sf.Name
+		f := field{index: i, name: sf.Name, tag: tag}
 		for o := range strings.SplitSeq(opts, ",") {
 			switch o {
 			case "":
@@ -132,6 +138,17 @@ func parseFields(t reflect.Type) ([]field, error) {
 		fs = append(fs, f)
 	}
 	return fs, nil
+}
+
+// validTag reports whether tag encodes cleanly as a non-padding BER-TLV tag
+// that Decode will read back identically.
+func validTag(tag Tag) bool {
+	if tag == 0 || tag == 0xFF {
+		return false
+	}
+	b := Append(nil, tag, nil)
+	got, rest, err := Decode(b)
+	return err == nil && len(rest) == 0 && got.Tag == tag
 }
 
 // repeated reports whether a field of type t is a data object repeated: a
@@ -227,7 +244,16 @@ func appendObject(b []byte, tag Tag, v reflect.Value) ([]byte, error) {
 	}
 }
 
+const maxUnmarshalDepth = 32
+
 func unmarshalStruct(b []byte, v reflect.Value) error {
+	return unmarshalStructDepth(b, v, 0)
+}
+
+func unmarshalStructDepth(b []byte, v reflect.Value, depth int) error {
+	if depth > maxUnmarshalDepth {
+		return fmt.Errorf("%w: nesting exceeds %d levels", ErrMalformed, maxUnmarshalDepth)
+	}
 	fs, err := fields(v.Type())
 	if err != nil {
 		return err
@@ -251,12 +277,12 @@ func unmarshalStruct(b []byte, v reflect.Value) error {
 				fv.SetLen(0)
 			}
 			elem := reflect.New(fv.Type().Elem()).Elem()
-			if err := setObject(elem, t.Value); err != nil {
+			if err := setObject(elem, t.Value, depth+1); err != nil {
 				return fmt.Errorf("tlv: %s (%v): %w", f.name, t.Tag, err)
 			}
 			fv.Set(reflect.Append(fv, elem))
 		} else if !seen[t.Tag] {
-			if err := setObject(fv, t.Value); err != nil {
+			if err := setObject(fv, t.Value, depth+1); err != nil {
 				return fmt.Errorf("tlv: %s (%v): %w", f.name, t.Tag, err)
 			}
 		}
@@ -270,16 +296,16 @@ func unmarshalStruct(b []byte, v reflect.Value) error {
 	return nil
 }
 
-func setObject(v reflect.Value, value []byte) error {
+func setObject(v reflect.Value, value []byte, depth int) error {
 	switch v.Kind() {
 	case reflect.Pointer:
 		p := reflect.New(v.Type().Elem())
-		if err := unmarshalStruct(value, p.Elem()); err != nil {
+		if err := unmarshalStructDepth(value, p.Elem(), depth); err != nil {
 			return err
 		}
 		v.Set(p)
 	case reflect.Struct:
-		return unmarshalStruct(value, v)
+		return unmarshalStructDepth(value, v, depth)
 	case reflect.Slice:
 		v.SetBytes(value)
 	case reflect.String:
